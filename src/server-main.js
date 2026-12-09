@@ -221,6 +221,35 @@ app.get('/', cacheBuster.middleware, (request, response) => {
     return response.sendFile('index.html', { root: path.join(serverDirectory, 'public') });
 });
 
+/**
+ * Serves the v2 SPA entry point while inheriting login protection.
+ * @param {import('express').Request} request
+ * @param {import('express').Response} response
+ * @param {import('express').NextFunction} next
+ */
+const serveV2Index = (request, response, next) => {
+    if (path.extname(request.path) && path.basename(request.path) !== 'index.html') {
+        return next();
+    }
+    if (shouldRedirectToLogin(request)) {
+        const query = request.url.split('?')[1];
+        const redirectUrl = query ? `/login?${query}` : '/login';
+        return response.redirect(redirectUrl);
+    }
+
+    const v2IndexPath = path.join(serverDirectory, 'public', 'v2', 'index.html');
+    if (!fs.existsSync(v2IndexPath)) {
+        return response
+            .status(503)
+            .type('html')
+            .send('<!doctype html><meta charset="utf-8"><title>SillyTavern v2 UI</title><body style="font-family:system-ui;background:#111318;color:#e5e7eb;padding:2rem"><h2>v2 UI build not found</h2><p>Run <code>npm run ui:build</code> or <code>npm run ui:dev</code> first.</p><p><a href="/" style="color:#60a5fa">Return to Classic UI</a></p></body>');
+    }
+
+    return response.sendFile(v2IndexPath);
+};
+
+app.get(['/v2', '/v2/*'], cacheBuster.middleware, serveV2Index);
+
 // Callback endpoint for OAuth PKCE flows (e.g. OpenRouter)
 app.get('/callback/:source?', (request, response) => {
     const source = request.params.source;
